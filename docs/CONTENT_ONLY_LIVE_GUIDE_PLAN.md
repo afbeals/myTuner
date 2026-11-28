@@ -1,6 +1,6 @@
 # Content-only live programming guide: research and implementation plan
 
-> Research proposal — implementation is pending owner selection. Recorded during the 0.3.1 follow-up; this document describes future behavior, not a delivered feature.
+> Owner selected the Android-only lineup change on 2026-11-28. The `view=content` API and Android build 5 now implement full show/movie airings including commercials in their timing. The browser/Unraid lineup remains detailed at the owner’s request. The research below records the original broader proposal; browser migration, new horizontal layouts and unverified device checks are not delivered by this change.
 
 Research date: 2026-11-27. Repository: `afbeals/myTuner`.
 

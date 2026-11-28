@@ -1,3 +1,4 @@
+import { readContentGuide } from "./guide.js";
 import { collectionMembership } from "./collection-membership.js";
 import { registerChannelLifecycle } from "./channel-lifecycle.js";
 import { browseSelectionPage, browseCatalogTree } from "./catalog-selection.js";
@@ -720,8 +721,9 @@ export function registerFoundationRoutes(
       { profileId } = z.object({ profileId: uuid }).parse(request.params);
     requireProfile(store, account, profileId);
     const now = Date.now(),
-      { startMs, endMs } = z
+      { startMs, endMs, view } = z
         .object({
+          view: z.enum(["segments", "content"]).default("segments"),
           startMs: z.coerce.number().int().nonnegative().default(now),
           endMs: z.coerce
             .number()
@@ -740,8 +742,21 @@ export function registerFoundationRoutes(
         "SELECT c.* FROM channels c JOIN subscriptions s ON s.channel_id=c.id WHERE s.profile_id=? AND c.archived=0 ORDER BY s.position,c.name,c.id",
       )
       .all(profileId) as unknown as Channel[];
+    type GuideChannelResult = {
+      id: string;
+      name: string;
+      visibility: Channel["visibility"];
+      short_name: string | null;
+      description: string;
+      details_revision: number;
+      error: string | null;
+    } & (
+      | { airings: ReturnType<typeof readContentGuide> }
+      | { entries: Record<string, unknown>[] }
+    );
     return {
-      channels: rows.flatMap((channel) => {
+      ...(view === "content" ? { view } : {}),
+      channels: rows.flatMap<GuideChannelResult>((channel) => {
         try {
           visibleChannel(store, account, channel.id);
           requireChannelMedia(store, account, profileId, channel, {
@@ -755,6 +770,27 @@ export function registerFoundationRoutes(
           programming.ensure(channel.id, endMs);
         } catch {
           error = "Programming needs administrator attention";
+        }
+        if (view === "content") {
+          return [
+            {
+              id: channel.id,
+              name: channel.name,
+              visibility: channel.visibility,
+              short_name: channel.short_name ?? null,
+              description: channel.description ?? "",
+              details_revision: channel.details_revision ?? 0,
+              error,
+              airings: readContentGuide(
+                store,
+                account,
+                profileId,
+                channel.id,
+                startMs,
+                endMs,
+              ),
+            },
+          ];
         }
         const entryRows = store.db
           .prepare(

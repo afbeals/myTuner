@@ -12,7 +12,12 @@ import { Store } from "../src/database.js";
 import { createServer } from "../src/server.js";
 import { createAccount, login } from "../src/security.js";
 import { addSource, scanSource } from "../src/catalog.js";
-import { noBreaks } from "../src/scheduler.js";
+import {
+  noBreaks,
+  persistSchedule,
+  initialState,
+  resolveLive,
+} from "../src/scheduler.js";
 import { inspectMetadata, saveMetadata } from "../src/display-metadata.js";
 import { showKey } from "../src/library.js";
 import { profile, channel, media } from "./helpers.js";
@@ -2056,4 +2061,121 @@ test("guide separates projected show names from episode titles and preserves mov
   assert.deepEqual((await guide(f.op, f.xh)).json().channels, []);
   f.store.db.prepare("DELETE FROM source_grants WHERE profile_id=?").run(f.p);
   assert.deepEqual((await guide()).json().channels, []);
+});
+
+test("TV content guide identifies the owning episode during a trailing ad while the default browser guide retains that ad", async (t) => {
+  const f = await fixture(t),
+    ch = channel(f.store, f.owner),
+    start = Date.now() - 1000,
+    pid = randomUUID();
+  await mkdir(join(f.root, "ads"));
+  const adSource = await addSource(
+    f.store,
+    {
+      name: "Ads",
+      root: join(f.root, "ads"),
+      kind: "commercials",
+      recursive: true,
+    },
+    [join(f.root, "data")],
+  );
+  const ad = media(f.store, adSource.id, "advertisement.mp4", 10000);
+  f.store.db
+    .prepare(
+      "INSERT INTO source_grants(profile_id,source_id,subtree) VALUES(?,?,'')",
+    )
+    .run(f.p, adSource.id);
+  f.store.db
+    .prepare("INSERT INTO subscriptions(profile_id,channel_id) VALUES(?,?)")
+    .run(f.p, ch.id);
+  f.store.db.prepare("UPDATE media SET metadata_json=? WHERE id=?").run(
+    JSON.stringify({
+      seriesTitle: "Orbit",
+      localNfoValid: true,
+      local: { title: "The Launch" },
+    }),
+    f.item.id,
+  );
+  persistSchedule(
+    f.store,
+    ch.id,
+    [
+      {
+        id: randomUUID(),
+        channelId: ch.id,
+        programId: pid,
+        mediaId: f.item.id,
+        startMs: start,
+        endMs: start + 1000,
+        offsetMs: 0,
+        kind: "program",
+      },
+      {
+        id: randomUUID(),
+        channelId: ch.id,
+        programId: pid,
+        mediaId: ad.id,
+        startMs: start + 1000,
+        endMs: start + 11000,
+        offsetMs: 0,
+        kind: "commercial",
+      },
+    ],
+    initialState(),
+  );
+  const window = `startMs=${start + 2000}&endMs=${start + 3000}`;
+  const tv = await f.app.inject({
+    url: `/api/profiles/${f.p}/guide?view=content&${window}`,
+    headers: f.oh,
+  });
+  assert.equal(tv.statusCode, 200);
+  assert.equal(tv.json().view, "content");
+  assert.equal(tv.json().channels[0].entries, undefined);
+  assert.equal(tv.json().channels[0].airings.length, 1);
+  assert.equal(tv.json().channels[0].airings[0].mediaId, f.item.id);
+  assert.equal(tv.json().channels[0].airings[0].seriesTitle, "Orbit");
+  assert.equal(tv.json().channels[0].airings[0].title, "The Launch");
+  assert.equal(tv.json().channels[0].airings[0].startMs, start);
+  assert.equal(tv.json().channels[0].airings[0].endMs, start + 11000);
+  assert.ok(!tv.body.includes(ad.id));
+  const browser = await f.app.inject({
+    url: `/api/profiles/${f.p}/guide?${window}`,
+    headers: f.oh,
+  });
+  assert.equal(browser.json().channels[0].entries[0].mediaId, ad.id);
+  assert.equal(browser.json().channels[0].entries[0].kind, "commercial");
+  assert.equal(
+    resolveLive(f.store, ch.id, start + 2000)!.entry.kind,
+    "commercial",
+  );
+  assert.equal(
+    (
+      await f.app.inject({
+        url: `/api/profiles/${f.p}/guide?view=content&${window}`,
+        headers: f.xh,
+      })
+    ).statusCode,
+    404,
+  );
+  f.store.db
+    .prepare("DELETE FROM source_grants WHERE profile_id=? AND source_id=?")
+    .run(f.p, adSource.id);
+  assert.deepEqual(
+    (
+      await f.app.inject({
+        url: `/api/profiles/${f.p}/guide?view=content&${window}`,
+        headers: f.oh,
+      })
+    ).json().channels,
+    [],
+  );
+  assert.equal(
+    (
+      await f.app.inject({
+        url: `/api/profiles/${f.p}/guide?view=unknown&${window}`,
+        headers: f.oh,
+      })
+    ).statusCode,
+    400,
+  );
 });

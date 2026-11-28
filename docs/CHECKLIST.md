@@ -527,7 +527,7 @@ See [reset design](RESET_DATA_PROPOSAL.md), [safety review and evidence](RESET_S
 
 - [x] Complete the owner-requested independent [commercial-selection research](COMMERCIAL_SELECTION_PLAN.md) and [content-only guide research](CONTENT_ONLY_LIVE_GUIDE_PLAN.md); preserve existing detailed commercial previews.
 - [ ] Review/select the proposed commercial picker contract/interaction, then authorize implementation and its synthetic performance/privacy/UI tests.
-- [ ] Review/select the content-only live-guide contract/presentation, then authorize backend/browser/native implementation and appropriate tests. Actual commercials and detailed create/edit previews remain unchanged.
+- [x] Owner selected content-only Android guide/browse, with full show/movie timing including associated breaks; implement the optional API and Android build 5 while keeping the browser/Unraid lineup detailed. Actual commercials and create/edit previews remain unchanged.
 
 ## Automatic programming updates for delayed viewers — 0.3.1 / schema 22
 
@@ -557,3 +557,13 @@ See [reset design](RESET_DATA_PROPOSAL.md), [safety review and evidence](RESET_S
 - [x] Add a separate authorized/projected guide `seriesTitle` without changing browser labels, database schema, media files or adding per-cell lookups/scans.
 - [x] Finish offline APK/unit/lint (39 JVM tests), API/backend (709 tests), type/build/smoke and eight affected browser comparisons; record evidence and the replacement APK checksum in VERIFICATION.md.
 - [ ] Verify the updated APK on the owner's physical TV/Fire OS hardware; emulator work remains deferred.
+
+## Android program-only lineup — 0.3.1 / build 5
+
+- [x] Project complete active airings before query-window clipping, including all mid-roll and following commercial time, with one owning media/title/artwork identity.
+- [x] Keep browser/default guide and detailed previews unchanged; commercials still play on the original timeline.
+- [x] Preserve private/profile/source permissions including required ad sources, availability fingerprints, repeated-airing identities and idle/superseded behavior, without source-media I/O.
+- [x] Use the content projection in Android full guide and in-player channel browsing; use an explicit server-update message with Watch live fallback for older servers.
+- [x] Finish local backend/API (717 tests), browser (9 comparisons), offline Android build/unit/lint (39 JVM tests), types and APK signature/checksum verification.
+- [ ] Require green hosted CI on the published follow-up before build-5 TV installation.
+- [ ] Deploy the matching server (the owner’s running Unraid server was read-only verified as 0.3.0), then install/verify the final APK on the Bravia; retain remaining physical playback/guide visual checks.

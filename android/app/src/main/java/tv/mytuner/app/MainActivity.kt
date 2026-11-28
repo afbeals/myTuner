@@ -840,7 +840,7 @@ class MainActivity : Activity() {
             task(
                 {
                     a.json(
-                        "/api/profiles/${p.getString("id")}/guide?startMs=$now&endMs=${now+3600000}"
+                        "/api/profiles/${p.getString("id")}/guide?view=content&startMs=$now&endMs=${now+3600000}"
                     )
                 },
                 { result ->
@@ -849,6 +849,8 @@ class MainActivity : Activity() {
                     message.visibility = View.GONE
                     headerClock?.text = clock(System.currentTimeMillis())
                     channels = result.getJSONArray("channels")
+                    val contentView = result.optString("view") == "content"
+                    if (!contentView) page.addView(text("Update the myTuner server to show the program guide. You can still watch a channel live.", 26, muted))
                     if (channels.length() == 0) {
                         page.addView(
                             text(
@@ -901,7 +903,7 @@ class MainActivity : Activity() {
                     var detailSerial = 0
                     array(channels).forEach { channel ->
                         val entries =
-                            array(channel.getJSONArray("entries")).filter {
+                            array(channel.optJSONArray("airings") ?: JSONArray()).filter {
                                 it.getLong("endMs") > now
                             }
                         val first = entries.firstOrNull()
@@ -983,10 +985,10 @@ class MainActivity : Activity() {
                                 }
                             line.addView(b)
                         }
-                        if (first == null)
-                            line.addView(
-                                text("Programming needs administrator attention", 25, muted)
-                            )
+                        if (first == null) {
+                            if (!contentView) line.addView(button("Watch live") { startChannel(channel.getString("id")) })
+                            else line.addView(text("No programming in this window", 25, muted))
+                        }
                         list.addView(line)
                     }
                     content.addView(list)
@@ -1718,21 +1720,27 @@ class MainActivity : Activity() {
             .setView(ScrollView(this).apply { addView(content) }).setNegativeButton("Close", null).create()
         showDialog(dialog)
         val a = api()
-        task({ a.json("/api/profiles/${p.getString("id")}/guide") }, { result ->
+        task({
+            val now = System.currentTimeMillis()
+            a.json("/api/profiles/${p.getString("id")}/guide?view=content&startMs=$now&endMs=${now+3600000}")
+        }, { result ->
             if (!dialog.isShowing) return@task
             status.text = if (result.getJSONArray("channels").length() == 0)
                 "No channels are available. Close and ask your administrator to review this profile’s subscriptions. Current playback is unchanged."
             else "Browsing keeps your current playback. Watch live switches channels."
+            val contentView = result.optString("view") == "content"
+            if (!contentView) status.text = "Update the myTuner server to show the program guide. Watching a channel live is still available."
             array(result.getJSONArray("channels")).forEach { channel ->
-                val entries = array(channel.getJSONArray("entries")).filter { it.optLong("endMs") > System.currentTimeMillis() }
+                val entries = array(channel.optJSONArray("airings") ?: JSONArray()).filter { it.optLong("endMs") > System.currentTimeMillis() }
                 val current = entries.firstOrNull()
                 val next = entries.firstOrNull { it.optString("programId") != current?.optString("programId") }
-                content.addView(text("${channel.getString("name")}\nNow: ${guideTitle(current, "No programming")} · Next: ${guideTitle(next, "More to come")}", 26))
+                val summary = if (contentView) "${channel.getString("name")}\nNow: ${guideTitle(current, "No programming")} · Next: ${guideTitle(next, "More to come")}" else channel.getString("name")
+                content.addView(text(summary, 26))
                 content.addView(button("Watch ${channel.getString("name")} live") {
                     val tune = { dialog.dismiss(); startChannel(channel.getString("id")) }
                     if (session?.optBoolean("paused") == true) AlertDialog.Builder(this).setTitle("Discard this paused position?").setMessage("The selected channel joins live.").setPositiveButton("Watch live") { _, _ -> tune() }.setNegativeButton("Cancel", null).create().also(::showDialog)
                     else tune()
-                }.apply { isEnabled = current != null })
+                }.apply { isEnabled = !contentView || current != null })
             }
         }, { if (dialog.isShowing) status.text = "Lineup unavailable. Close and try again; current playback is unchanged." })
     }

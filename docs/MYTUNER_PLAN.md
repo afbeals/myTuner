@@ -112,7 +112,7 @@ Router/firewall/SSID/VLAN configuration is separate infrastructure work; retain 
 
 ## TV installation deliverable
 
-Delivery includes an installable signed TV APK, exact-model/OS validation, launcher/remote support and documented install/update steps. Follow [TV_INSTALLATION.md](TV_INSTALLATION.md) for the Bravia/Google TV and Fire OS procedures, Unraid base-address selection, browser approval, profile/PIN startup and acceptance. The current native project is version 0.3.1/code 4; current local APK checksum/signature evidence is recorded separately in VERIFICATION.md; physical-device acceptance remains open. [DESIGN_REVIEW.md](DESIGN_REVIEW.md) records the supplied Figma handoff and current API differences.
+Delivery includes an installable signed TV APK, exact-model/OS validation, launcher/remote support and documented install/update steps. Follow [TV_INSTALLATION.md](TV_INSTALLATION.md) for the Bravia/Google TV and Fire OS procedures, Unraid base-address selection, browser approval, profile/PIN startup and acceptance. The current native project is version 0.3.1/code 5; current local APK checksum/signature evidence is recorded separately in VERIFICATION.md; physical-device acceptance remains open. [DESIGN_REVIEW.md](DESIGN_REVIEW.md) records the supplied Figma handoff and current API differences.
 
 ## Implementation checkpoint
 
@@ -176,7 +176,7 @@ The owner selected selective database reset or fresh start retaining the explici
 
 ## Current local 0.3.1 follow-up
 
-Zero-group channels and complete confirmed archived-channel database removal are implemented locally. Main library cards now omit nested duplicates while keeping the existing show/season modal. Library reads follow the selected profile’s grants by default, with an explicit administrator inspection toggle that never grants access. Admin-authored programming/collection saves honor those grants. Version is 0.3.1/code 4; the subsequent playback handover adds schema 22; see verification for exact results and remaining external checks.
+Zero-group channels and complete confirmed archived-channel database removal are implemented locally. Main library cards now omit nested duplicates while keeping the existing show/season modal. Library reads follow the selected profile’s grants by default, with an explicit administrator inspection toggle that never grants access. Admin-authored programming/collection saves honor those grants. Version is 0.3.1/code 5; the subsequent playback handover adds schema 22; see verification for exact results and remaining external checks.
 
 The owner requested two separate research plans: [commercial folder/clip selection](COMMERCIAL_SELECTION_PLAN.md) and [content-only live guide](CONTENT_ONLY_LIVE_GUIDE_PLAN.md). Both are proposals awaiting implementation authorization. Detailed create/edit previews continue to show scheduled commercials, including random mid-rolls; the guide proposal changes live listings only.
 

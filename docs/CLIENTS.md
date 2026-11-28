@@ -1,6 +1,6 @@
 # Browser and TV clients
 
-Server/browser version: **0.3.1**, database schema **22**. Native Android/Fire OS client: **0.3.1**, version code 4; API compatibility remains version 1.
+Server/browser version: **0.3.1**, database schema **22**. Native Android/Fire OS client: **0.3.1**, version code 5; API compatibility remains version 1.
 
 ## Implemented surfaces
 
@@ -36,7 +36,7 @@ Development: run `npm run dev` for the server and `npm run dev:web` for Vite, or
 
 ## TV implementation
 
-The Android project is under `android/`, with application ID `tv.mytuner.app`, version name `0.3.1`, version code `4`, minimum SDK 23 and compile/target SDK 35. It is a universal managed-code APK: no application-specific native ABI libraries are packaged. Playback still depends on the TV’s platform decoders and operating system.
+The Android project is under `android/`, with application ID `tv.mytuner.app`, version name `0.3.1`, version code `5`, minimum SDK 23 and compile/target SDK 35. It is a universal managed-code APK: no application-specific native ABI libraries are packaged. Playback still depends on the TV’s platform decoders and operating system.
 
 | File                       | Responsibility                                                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -115,3 +115,9 @@ The browser’s retained frame and pause status belong to the picture surface, i
 The TV’s pause status is a sibling of the optional controls, over the full picture. A guarded PixelCopy/TextureView snapshot is copied into an ImageView before the paused player releases its media. It is bounded to 1920×1080, has a 300 ms capture deadline and is protected against old session/episode/resume callbacks. Normal playback is not changed to a different video-surface type. A successful resumed first frame replaces the snapshot; unavailable content, Go Live and leaving playback discard its context. Capture before the first rendered frame is skipped rather than replacing a valid retained picture with an empty surface.
 
 Android API 23 SurfaceView, unavailable/protected/unreadable surfaces, allocation failures and timeout can leave only the on-picture paused message. A readable surface is needed to guarantee a frame. Native unit/build checks do not prove PixelCopy on a physical TV; exact-model acceptance remains in differed.md and does not resume the owner-deferred emulator work.
+
+### Android program-only lineup
+
+Android build 5 requests `GET /api/profiles/:profileId/guide?view=content` in the full guide and in-player Browse channels. Each channel returns `airings` instead of raw `entries`: one row per owning show/movie with its full persisted start/end, including mid-rolls and its following commercial break. The card label is the show/movie name; episode/movie title and description remain in the sidebar. Commercials still play normally and their playback countdown/context is unchanged. The browser/Unraid guide and create/edit previews keep their existing detailed commercial rows.
+
+The content view requires the matching server build from this branch. An older server's raw response is not silently treated as a program guide: Android shows an update-server message and retains explicit Watch live buttons. This avoids showing commercial names/artwork or inaccurate segment timings as complete programs. Request windows remain one hour in both Android guide surfaces. Projection uses SQLite only, checks every required source, and reads complete active program IDs before applying the window so a request inside a trailing commercial still identifies its owning episode. Repeated airings of one video remain separate. No schedule rewrite or media I/O is added.
