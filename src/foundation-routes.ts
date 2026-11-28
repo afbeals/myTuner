@@ -1,3 +1,4 @@
+import { readContentGuide } from "./guide.js";
 import { collectionMembership } from "./collection-membership.js";
 import { registerChannelLifecycle } from "./channel-lifecycle.js";
 import { browseSelectionPage, browseCatalogTree } from "./catalog-selection.js";
@@ -35,6 +36,7 @@ import {
   canReadMedia,
   createMediaAuthorizer,
   programmingActor,
+  profileLibraryActor,
 } from "./security.js";
 import { ProgrammingService } from "./programming.js";
 export function registerFoundationRoutes(
@@ -147,6 +149,8 @@ export function registerFoundationRoutes(
         search: z.string().trim().max(200).default(""),
         sourceId: uuid.optional(),
         titleOnly: z.enum(["true", "false"]).default("false"),
+        topLevel: z.enum(["true", "false"]).default("false"),
+        access: z.enum(["profile", "all"]).default("profile"),
         kind: z
           .enum(["all", "shows", "movies", "videos", "collections"])
           .default("all"),
@@ -154,12 +158,12 @@ export function registerFoundationRoutes(
         limit: z.coerce.number().int().min(1).max(100).optional(),
       })
       .parse(request.query);
-    if (input.limit === undefined && !catalog)
-      return browseLibrary(store, account, profileId, input.search);
+
     const page = {
       ...input,
       limit: input.limit ?? 24,
       titleOnly: input.titleOnly === "true",
+      topLevel: input.topLevel === "true",
     };
     return catalog
       ? readCatalogRequest(
@@ -182,6 +186,7 @@ export function registerFoundationRoutes(
       const input = z
         .object({
           search: z.string().trim().max(200).default(""),
+          access: z.enum(["profile", "all"]).default("profile"),
           titleOnly: z
             .enum(["true", "false"])
             .default("false")
@@ -248,6 +253,7 @@ export function registerFoundationRoutes(
     const query = z
       .object({
         includeUnavailable: z.enum(["true", "false"]).default("false"),
+        access: z.enum(["profile", "all"]).optional(),
         offset: z.coerce.number().int().min(0).max(1000000).default(0),
         limit: z.coerce.number().int().min(1).max(100).default(50),
         search: z.string().trim().max(200).default(""),
@@ -287,6 +293,7 @@ export function registerFoundationRoutes(
         recursive: z.enum(["true", "false"]).default("false"),
         mode: z.enum(["folders", "files"]).default("folders"),
         includeCommercials: z.enum(["true", "false"]).default("true"),
+        access: z.enum(["profile", "all"]).default("profile"),
       })
       .parse(request.query);
     const query = {
@@ -339,11 +346,18 @@ export function registerFoundationRoutes(
       const { profileId, collectionId } = z
         .object({ profileId: uuid, collectionId: uuid })
         .parse(request.params);
+      const { access } = z
+        .object({ access: z.enum(["profile", "all"]).optional() })
+        .parse(request.query);
+      const account = actor(request);
       return collectionMembership(
         store,
-        actor(request),
+        access
+          ? profileLibraryActor(store, account, profileId, access)
+          : account,
         profileId,
         collectionId,
+        Boolean(access),
       );
     },
   );
@@ -617,7 +631,7 @@ export function registerFoundationRoutes(
     return {
       items: store.db
         .prepare(
-          "SELECT id,name,description,details_revision,owner_account_id AS ownerAccountId,visibility,archived,short_name,EXISTS(SELECT 1 FROM active_schedules a WHERE a.channel_id=channels.id) AS has_programming FROM channels ORDER BY name,id",
+          "SELECT id,name,description,details_revision,owner_account_id AS ownerAccountId,visibility,archived,short_name,EXISTS(SELECT 1 FROM active_schedules a JOIN schedule_revisions r ON r.id=a.revision_id WHERE a.channel_id=channels.id AND (r.config_json IS NULL OR json_array_length(r.config_json,'$.groups')>0)) AS has_programming FROM channels ORDER BY name,id",
         )
         .all(),
     };
@@ -707,8 +721,9 @@ export function registerFoundationRoutes(
       { profileId } = z.object({ profileId: uuid }).parse(request.params);
     requireProfile(store, account, profileId);
     const now = Date.now(),
-      { startMs, endMs } = z
+      { startMs, endMs, view } = z
         .object({
+          view: z.enum(["segments", "content"]).default("segments"),
           startMs: z.coerce.number().int().nonnegative().default(now),
           endMs: z.coerce
             .number()
@@ -727,8 +742,21 @@ export function registerFoundationRoutes(
         "SELECT c.* FROM channels c JOIN subscriptions s ON s.channel_id=c.id WHERE s.profile_id=? AND c.archived=0 ORDER BY s.position,c.name,c.id",
       )
       .all(profileId) as unknown as Channel[];
+    type GuideChannelResult = {
+      id: string;
+      name: string;
+      visibility: Channel["visibility"];
+      short_name: string | null;
+      description: string;
+      details_revision: number;
+      error: string | null;
+    } & (
+      | { airings: ReturnType<typeof readContentGuide> }
+      | { entries: Record<string, unknown>[] }
+    );
     return {
-      channels: rows.flatMap((channel) => {
+      ...(view === "content" ? { view } : {}),
+      channels: rows.flatMap<GuideChannelResult>((channel) => {
         try {
           visibleChannel(store, account, channel.id);
           requireChannelMedia(store, account, profileId, channel, {
@@ -742,6 +770,27 @@ export function registerFoundationRoutes(
           programming.ensure(channel.id, endMs);
         } catch {
           error = "Programming needs administrator attention";
+        }
+        if (view === "content") {
+          return [
+            {
+              id: channel.id,
+              name: channel.name,
+              visibility: channel.visibility,
+              short_name: channel.short_name ?? null,
+              description: channel.description ?? "",
+              details_revision: channel.details_revision ?? 0,
+              error,
+              airings: readContentGuide(
+                store,
+                account,
+                profileId,
+                channel.id,
+                startMs,
+                endMs,
+              ),
+            },
+          ];
         }
         const entryRows = store.db
           .prepare(
@@ -765,7 +814,22 @@ export function registerFoundationRoutes(
         const entries = entryRows.filter((row) =>
           items.has(String(row.mediaId)),
         );
-        const project = createMediaProjector(store, [...items.values()]);
+        const project = createMediaProjector(store, [...items.values()]),
+          labels = new Map<
+            string,
+            { title: string; seriesTitle: string | null }
+          >();
+        for (const item of items.values()) {
+          const display = project(item),
+            metadata = JSON.parse(display.metadata_json);
+          labels.set(item.id, {
+            title: display.title,
+            seriesTitle:
+              typeof metadata.seriesTitle === "string"
+                ? metadata.seriesTitle.trim() || null
+                : null,
+          });
+        }
         return [
           {
             id: channel.id,
@@ -777,7 +841,7 @@ export function registerFoundationRoutes(
             error,
             entries: entries.map((entry) => ({
               ...entry,
-              title: project(items.get(String(entry.mediaId))!).title,
+              ...labels.get(String(entry.mediaId))!,
             })),
           },
         ];
