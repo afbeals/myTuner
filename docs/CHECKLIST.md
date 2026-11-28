@@ -548,3 +548,12 @@ See [reset design](RESET_DATA_PROPOSAL.md), [safety review and evidence](RESET_S
 - [x] Keep large real captions separate from pause details, including desktop/narrow/fullscreen, without changing caption size or hiding their text.
 - [x] Run existing offline native build/lint plus 35 JVM tests, server/browser type checks, production browser build, formatting and whitespace checks; update the APK checksum and detailed verification evidence.
 - [ ] Confirm PixelCopy/frame display on the owner’s actual Bravia/Fire OS device, including remote Pause with controls hidden, fullscreen/aspect ratio and low-memory/capture fallback. Emulator work remains deferred.
+
+## Android guide presentation follow-up — 0.3.1
+
+- [x] Keep Android's bounded retained pause frame and independent on-picture pause notice, including hidden remote controls, in the updated APK.
+- [x] Show show/movie names with existing interval times in Android guide cells and use the same names in in-player channel browsing; retain safe custom-video/older-server fallbacks.
+- [x] Order selected-program metadata as image, episode/movie title, episode/movie description, channel title and channel description, with stale-response guards retained.
+- [x] Add a separate authorized/projected guide `seriesTitle` without changing browser labels, database schema, media files or adding per-cell lookups/scans.
+- [x] Finish offline APK/unit/lint (39 JVM tests), API/backend (709 tests), type/build/smoke and eight affected browser comparisons; record evidence and the replacement APK checksum in VERIFICATION.md.
+- [ ] Verify the updated APK on the owner's physical TV/Fire OS hardware; emulator work remains deferred.

@@ -777,6 +777,14 @@ class MainActivity : Activity() {
         keypad.getChildAt(0).requestFocus()
     }
 
+    private fun guideTitle(entry: JSONObject?, fallback: String): String =
+        entry?.let {
+            GuidePresentation.programTitle(
+                if (it.isNull("seriesTitle")) null else it.optString("seriesTitle"),
+                it.optString("title"),
+            )
+        } ?: fallback
+
     private fun guide(invokedTag: String? = null) {
         val p = profile ?: return profiles()
         shell("guide", "On your channels", "Now and next · OK always joins the channel live.")
@@ -867,11 +875,29 @@ class MainActivity : Activity() {
                             contentDescription = "Program artwork"
                         }
                     detail.addView(artwork)
-                    val name = text("Select a program", 36, bold = true)
-                    val description = text("", 26, muted)
-                    detail.addView(name)
-                    detail.addView(description)
-                    detail.addView(text("OK to join live", 25, focus, true))
+                    val metadata = column()
+                    detail.addView(metadata)
+                    metadata.addView(text("Select a program", 36, bold = true))
+                    fun showDetails(title: String?, description: String?, channel: JSONObject) {
+                        metadata.removeAllViews()
+                        GuidePresentation.details(
+                            title, description, channel.optString("name"), channel.optString("description"),
+                        ).forEach { section ->
+                            if (section.text.isNotEmpty()) {
+                                val heading = section.kind == GuidePresentation.Kind.EPISODE_TITLE
+                                val channelHeading = section.kind == GuidePresentation.Kind.CHANNEL_TITLE
+                                metadata.addView(
+                                    text(
+                                        section.text,
+                                        if (heading) 36 else 26,
+                                        if (heading || channelHeading) ink else muted,
+                                        heading || channelHeading,
+                                    )
+                                )
+                            }
+                        }
+                        metadata.addView(text("OK to join live", 25, focus, true))
+                    }
                     var detailSerial = 0
                     array(channels).forEach { channel ->
                         val entries =
@@ -904,7 +930,7 @@ class MainActivity : Activity() {
                         listOfNotNull(first, next).forEachIndexed { entryIndex, entry ->
                             val b =
                                 button(
-                                    "${entry.optString("title","Scheduled video")}\n${clock(entry.getLong("startMs"))} – ${clock(entry.getLong("endMs"))}"
+                                    "${guideTitle(entry, "Scheduled video")}\n${clock(entry.getLong("startMs"))} – ${clock(entry.getLong("endMs"))}"
                                 ) {
                                     startChannel(channel.getString("id"))
                                 }
@@ -921,8 +947,7 @@ class MainActivity : Activity() {
                                     if (has) {
                                         selectedChannel = channel.getString("id")
                                         val serial = ++detailSerial
-                                        name.text = entry.optString("title")
-                                        description.text = listOf(channel.getString("name"), channel.optString("description")).filter { it.isNotBlank() }.joinToString("\n")
+                                        showDetails(entry.optString("title"), "Loading program details…", channel)
                                         artwork.setImageDrawable(shape(panel))
                                         task(
                                             {
@@ -932,15 +957,11 @@ class MainActivity : Activity() {
                                             },
                                             { m ->
                                                 if (serial == detailSerial) {
-                                                    name.text =
-                                                        m.optJSONObject("metadata")
-                                                            ?.optString("seriesTitle")
-                                                            ?.takeIf { it.isNotBlank() }
-                                                            ?: m.getString("title")
-                                                    description.text = listOf(
-                                                        channel.optString("description"),
-                                                        m.optJSONObject("metadata")?.optString("overview")?.takeIf { it.isNotBlank() } ?: m.getString("title"),
-                                                    ).filter { it.isNotBlank() }.joinToString("\n\n")
+                                                    showDetails(
+                                                        m.getString("title"),
+                                                        m.optJSONObject("metadata")?.optString("overview"),
+                                                        channel,
+                                                    )
                                                     val url =
                                                         m.optJSONObject("metadata")
                                                             ?.optJSONArray("images")
@@ -952,7 +973,11 @@ class MainActivity : Activity() {
                                                         }
                                                 }
                                             },
-                                            {},
+                                            {
+                                                if (serial == detailSerial) {
+                                                    showDetails(entry.optString("title"), "Details unavailable. Move to another program and back to retry.", channel)
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -1702,7 +1727,7 @@ class MainActivity : Activity() {
                 val entries = array(channel.getJSONArray("entries")).filter { it.optLong("endMs") > System.currentTimeMillis() }
                 val current = entries.firstOrNull()
                 val next = entries.firstOrNull { it.optString("programId") != current?.optString("programId") }
-                content.addView(text("${channel.getString("name")}\nNow: ${current?.optString("title") ?: "No programming"} · Next: ${next?.optString("title") ?: "More to come"}", 26))
+                content.addView(text("${channel.getString("name")}\nNow: ${guideTitle(current, "No programming")} · Next: ${guideTitle(next, "More to come")}", 26))
                 content.addView(button("Watch ${channel.getString("name")} live") {
                     val tune = { dialog.dismiss(); startChannel(channel.getString("id")) }
                     if (session?.optBoolean("paused") == true) AlertDialog.Builder(this).setTitle("Discard this paused position?").setMessage("The selected channel joins live.").setPositiveButton("Watch live") { _, _ -> tune() }.setNegativeButton("Cancel", null).create().also(::showDialog)

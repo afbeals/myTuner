@@ -13,6 +13,8 @@ import { createServer } from "../src/server.js";
 import { createAccount, login } from "../src/security.js";
 import { addSource, scanSource } from "../src/catalog.js";
 import { noBreaks } from "../src/scheduler.js";
+import { inspectMetadata, saveMetadata } from "../src/display-metadata.js";
+import { showKey } from "../src/library.js";
 import { profile, channel, media } from "./helpers.js";
 import {
   mediaResponseSchema,
@@ -1942,4 +1944,116 @@ test("admin library inspection is explicit and readonly while detail, tree, pick
     await readFile(join(f.root, "media", "source.mp4"), "utf8"),
     before,
   );
+});
+
+test("guide separates projected show names from episode titles and preserves movie/custom fallbacks and private access", async (t) => {
+  const f = await fixture(t);
+  const raw = {
+    seriesTitle: "Orbit",
+    seasonNumber: 1,
+    episodeNumber: 2,
+    localNfoValid: true,
+    local: { title: "The Launch", overview: "The crew departs." },
+  };
+  f.store.db
+    .prepare("UPDATE media SET metadata_json=? WHERE id=?")
+    .run(JSON.stringify(raw), f.item.id);
+  const created = await f.app.inject({
+    method: "POST",
+    url: "/api/channels",
+    headers: f.oh,
+    payload: { profileId: f.p, name: "Space Channel", visibility: "private" },
+  });
+  assert.equal(created.statusCode, 201);
+  const channelId = created.json().id;
+  const published = await f.app.inject({
+    method: "PUT",
+    url: `/api/channels/${channelId}/programming?horizonMs=3000`,
+    headers: f.oh,
+    payload: {
+      profileId: f.p,
+      groups: [
+        {
+          id: "episodes",
+          mode: "ordered",
+          selection: {
+            type: "folder",
+            sourceId: f.src.id,
+            directory: "",
+            recursive: true,
+          },
+        },
+      ],
+      rules: noBreaks,
+      seed: 42,
+    },
+  });
+  assert.equal(published.statusCode, 200);
+  assert.equal(
+    (
+      await f.app.inject({
+        method: "PUT",
+        url: `/api/profiles/${f.p}/subscriptions/${channelId}`,
+        headers: f.oh,
+        payload: {},
+      })
+    ).statusCode,
+    204,
+  );
+  const guide = async (profileId = f.p, headers = f.oh) => {
+    const now = Date.now();
+    return f.app.inject({
+      url: `/api/profiles/${profileId}/guide?startMs=${now}&endMs=${now + 3000}`,
+      headers,
+    });
+  };
+  let response = await guide();
+  assert.equal(response.statusCode, 200);
+  assert.ok(response.json().channels[0].entries.length > 0);
+  assert.equal(response.json().channels[0].entries[0].title, "The Launch");
+  assert.equal(response.json().channels[0].entries[0].seriesTitle, "Orbit");
+  const target = {
+    kind: "show" as const,
+    sourceId: f.src.id,
+    key: showKey({ ...f.item, metadata_json: JSON.stringify(raw) }),
+  };
+  const info = inspectMetadata(f.store, target);
+  await saveMetadata(f.store, f.admin, f.p, target, info.revision, {
+    title: { source: "manual", manual: "Custom Orbit" },
+    description: { source: "automatic" },
+  });
+  response = await guide();
+  assert.equal(
+    response.json().channels[0].entries[0].seriesTitle,
+    "Custom Orbit",
+  );
+  assert.equal(response.json().channels[0].entries[0].title, "The Launch");
+  f.store.db
+    .prepare("UPDATE sources SET kind='movies' WHERE id=?")
+    .run(f.src.id);
+  f.store.db
+    .prepare("UPDATE media SET metadata_json=? WHERE id=?")
+    .run(
+      JSON.stringify({ localNfoValid: true, local: { title: "Night Flight" } }),
+      f.item.id,
+    );
+  response = await guide();
+  assert.equal(response.json().channels[0].entries[0].title, "Night Flight");
+  assert.equal(response.json().channels[0].entries[0].seriesTitle, null);
+  f.store.db
+    .prepare("UPDATE sources SET kind='videos' WHERE id=?")
+    .run(f.src.id);
+  f.store.db
+    .prepare("UPDATE media SET metadata_json='{}' WHERE id=?")
+    .run(f.item.id);
+  response = await guide();
+  assert.equal(response.json().channels[0].entries[0].title, f.item.title);
+  assert.equal(response.json().channels[0].entries[0].seriesTitle, null);
+  assert.equal((await guide(f.p, f.xh)).statusCode, 404);
+  f.store.db
+    .prepare("INSERT INTO subscriptions(profile_id,channel_id) VALUES(?,?)")
+    .run(f.op, channelId);
+  assert.deepEqual((await guide(f.op, f.xh)).json().channels, []);
+  f.store.db.prepare("DELETE FROM source_grants WHERE profile_id=?").run(f.p);
+  assert.deepEqual((await guide()).json().channels, []);
 });

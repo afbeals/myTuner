@@ -69,7 +69,7 @@ export interface Entry {
 }
 export interface GuideChannel extends Channel {
   error: string | null;
-  entries: Entry[];
+  entries: (Entry & { seriesTitle?: string | null })[];
 }
 export interface Playback {
   stateVersion?: number;

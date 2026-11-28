@@ -36,10 +36,11 @@ Development: run `npm run dev` for the server and `npm run dev:web` for Vite, or
 
 ## TV implementation
 
-The Android project is under `android/`, with application ID `tv.mytuner.app`, version name `0.3.0`, version code `3`, minimum SDK 23 and compile/target SDK 35. It is a universal managed-code APK: no application-specific native ABI libraries are packaged. Playback still depends on the TV’s platform decoders and operating system.
+The Android project is under `android/`, with application ID `tv.mytuner.app`, version name `0.3.1`, version code `4`, minimum SDK 23 and compile/target SDK 35. It is a universal managed-code APK: no application-specific native ABI libraries are packaged. Playback still depends on the TV’s platform decoders and operating system.
 
 | File                       | Responsibility                                                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `GuidePresentation.kt`     | Show/movie guide labels and ordered episode/channel sidebar fields with missing-metadata fallbacks                             |
 | `MainActivity.kt`          | TV screens, remote focus/Back, lifecycle, guide and player orchestration                                                       |
 | `LanApi.kt`                | Validated origin, bounded connection timeouts, authenticated API requests and encrypted token vault                            |
 | `LanMediaSource.kt`        | Media3 data source authorizing every original/playlist/segment request, range support, transfer cleanup and redirect rejection |
@@ -51,7 +52,7 @@ Pairing stores only the saved server origin in ordinary preferences; its opaque 
 
 HTTP is explicitly supported for trusted LAN deployments. HTTPS uses the system’s normal certificate verification. Every credentialed request must resolve to the saved server origin under `/api/`; redirects are rejected. No permissive TLS trust manager is installed. No hostname registration/discovery, router change or cross-VLAN rule is performed by the app.
 
-Focus uses the approved mint fill/border against dark panels. The server address has an explicit Down-to-Connect path; OK opens the keyboard. The PIN is an on-screen numeric keypad. Guide rows focus current/next programs; OK always joins the channel live. In playback, media play/pause keys control the current session; directional keys restore hidden controls. Back first hides playback controls, then returns to the guide; guide/PIN return to profiles. Long or enlarged views scroll as you move focus with the D-pad. The OS keyboard retains its normal Back behavior.
+Focus uses the approved mint fill/border against dark panels. The server address has an explicit Down-to-Connect path; OK opens the keyboard. The PIN is an on-screen numeric keypad. Guide rows focus current/next programs; OK always joins the channel live. Android guide cells show the show name (or movie/video title) and interval times. The selected-program sidebar orders artwork, episode/movie title, episode/movie description, channel title and channel description. In-player channel browsing uses the same show/movie labels. Missing descriptions have a readable fallback; missing metadata never prevents tuning. The guide API supplies a separate optional `seriesTitle` from existing authorized projected metadata; `title` remains the episode/video title for existing clients. No extra filesystem scan or per-cell detail request is needed. In playback, media play/pause keys control the current session; directional keys restore hidden controls. Back first hides playback controls, then returns to the guide; guide/PIN return to profiles. Long or enlarged views scroll as you move focus with the D-pad. The OS keyboard retains its normal Back behavior.
 
 ## Playback integration and limits
 

@@ -778,7 +778,22 @@ export function registerFoundationRoutes(
         const entries = entryRows.filter((row) =>
           items.has(String(row.mediaId)),
         );
-        const project = createMediaProjector(store, [...items.values()]);
+        const project = createMediaProjector(store, [...items.values()]),
+          labels = new Map<
+            string,
+            { title: string; seriesTitle: string | null }
+          >();
+        for (const item of items.values()) {
+          const display = project(item),
+            metadata = JSON.parse(display.metadata_json);
+          labels.set(item.id, {
+            title: display.title,
+            seriesTitle:
+              typeof metadata.seriesTitle === "string"
+                ? metadata.seriesTitle.trim() || null
+                : null,
+          });
+        }
         return [
           {
             id: channel.id,
@@ -790,7 +805,7 @@ export function registerFoundationRoutes(
             error,
             entries: entries.map((entry) => ({
               ...entry,
-              title: project(items.get(String(entry.mediaId))!).title,
+              ...labels.get(String(entry.mediaId))!,
             })),
           },
         ];
